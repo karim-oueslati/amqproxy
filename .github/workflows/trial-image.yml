@@ -11,8 +11,8 @@ permissions:
   contents: read
 
 env:
-  # The commit of the pull request this branch is built on.
-  TAG: 3.2.2-detailed-metrics-ad66ee8
+  # The last source commit of this branch.
+  TAG: 3.2.2-detailed-metrics-868c4f0
 
 jobs:
   image:
