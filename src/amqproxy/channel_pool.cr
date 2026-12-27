@@ -28,7 +28,7 @@ module AMQProxy
             rescue Upstream::ChannelMaxReached
               @upstreams.push(upstream)
               at_channel_max += 1
-              add_upstream if at_channel_max == @upstreams.size
+              add_upstream if at_channel_max >= @upstreams.size # closed ones are dropped meanwhile
             end
           else
             add_upstream

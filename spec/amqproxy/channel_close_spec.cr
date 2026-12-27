@@ -6,6 +6,7 @@ require "../spec_helper"
 class ChannelClosingUpstream
   getter port : Int32
   getter publishes = 0
+  getter channel_closes = 0
   getter frames_after_close_ok = 0
   getter connection_closes = 0
   @sockets = Array(TCPSocket).new
@@ -58,6 +59,8 @@ class ChannelClosingUpstream
           @frames_after_close_ok += 1
         elsif frame.is_a?(AMQ::Protocol::Frame::Basic::Publish)
           @publishes += 1
+        elsif frame.is_a?(AMQ::Protocol::Frame::Channel::Close)
+          @channel_closes += 1
         end
       end
     end
@@ -223,6 +226,33 @@ class StepClient
 end
 
 describe AMQProxy::Client do
+  it "answers the client's Channel#Close when the upstream closes the channel at the same time" do
+    upstream = ChannelClosingUpstream.new
+    begin
+      with_proxy_to(upstream.port) do |proxy_url|
+        client = StepClient.new(proxy_url)
+        begin
+          client.open_channel(1_u16)
+          client.send AMQ::Protocol::Frame::Channel::Close.new(1_u16, 200_u16, "", 0_u16, 0_u16)
+          wait_until { upstream.channel_closes == 1 }.should be_true, "Close never reached upstream"
+          upstream.close_channel(1_u16)
+          close_ok = client.next_frame
+          close_ok.should be_a AMQ::Protocol::Frame::Channel::CloseOk
+          close_ok.channel.should eq 1
+
+          client.open_channel(1_u16)
+          client.publish(1_u16)
+          wait_until { upstream.publishes == 1 }.should be_true, "Publish on reopened channel never reached upstream"
+          upstream.connection_closes.should eq 0
+        ensure
+          client.close
+        end
+      end
+    ensure
+      upstream.close
+    end
+  end
+
   it "discards frames on a channel the upstream closed until the client's CloseOk" do
     upstream = ChannelClosingUpstream.new
     begin

@@ -450,6 +450,11 @@ module AMQProxy
 
     # Send frame to client, channel id should already be remapped by the caller
     def write(frame : AMQ::Protocol::Frame)
+      # the client closed the channel at the same time as the upstream server did,
+      # answer the client's Close, the server's CloseOk won't find the channel
+      if frame.is_a?(AMQ::Protocol::Frame::Channel::Close) && !@channel_map.has_key?(frame.channel)
+        frame = AMQ::Protocol::Frame::Channel::CloseOk.new(frame.channel)
+      end
       # before anything that can yield, so that from now on frames the client
       # sends on the channel are discarded instead of forwarded upstream
       update_channel_state(frame)
