@@ -12,7 +12,7 @@ permissions:
 
 env:
   # The last source commit of this branch.
-  TAG: 3.2.2-detailed-metrics-5ed9297
+  TAG: 3.2.2-detailed-metrics-9a325f6
 
 jobs:
   image:
