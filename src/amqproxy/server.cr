@@ -88,8 +88,10 @@ module AMQProxy
 
     def disconnect_clients
       Log.info { "Disconnecting clients" }
-      @clients_lock.synchronize do
-        @clients.each &.close # send Connection#Close frames
+      # Each in its own fiber and outside the lock, a client that doesn't read must
+      # not keep the others from getting their Connection#Close
+      @clients_lock.synchronize { @clients.dup }.each do |client|
+        spawn client.close, name: "Client#close"
       end
     end
 

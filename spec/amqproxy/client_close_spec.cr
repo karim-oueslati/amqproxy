@@ -179,6 +179,36 @@ describe AMQProxy::Client do
     end
   end
 
+  it "closes the other clients when one of them is blocked" do
+    with_server do |server, proxy_url|
+      clients = Array.new(2) { PublishOnlyClient.new(proxy_url) }
+      write_lock = server.@clients.first.@lock
+      write_lock.lock
+      begin
+        server.disconnect_clients
+        wait_until { clients.last.connection_closes == 1 }.should be_true, "Proxy didn't send Connection#Close"
+        clients.first.connection_closes.should eq 0
+      ensure
+        write_lock.unlock
+        clients.each &.close
+      end
+    end
+  end
+
+  it "doesn't reuse the id of an upstream channel that was just closed" do
+    with_server do |server, proxy_url|
+      AMQP::Client.start(proxy_url) do |conn|
+        ids = Array.new(3) do
+          ch = conn.channel
+          id = server.@channel_pools.first_value.@upstreams.first.@channels.first_key
+          ch.close
+          id
+        end
+        ids.should eq [1, 2, 3]
+      end
+    end
+  end
+
   it "doesn't forward frames from a client after sending it Connection#Close" do
     upstream = ClosingUpstream.new
     begin

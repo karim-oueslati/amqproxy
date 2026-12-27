@@ -11,6 +11,7 @@ module AMQProxy
     @io : TCPSocket | OpenSSL::SSL::Socket::Client
     @channels = Hash(UInt16, DownstreamChannel).new
     @channels_lock = Mutex.new
+    @last_channel = 0_u16
     @channel_max : UInt16
     @lock = Mutex.new
     @remote_address : String
@@ -75,11 +76,13 @@ module AMQProxy
 
     private def create_upstream_channel(downstream_channel : DownstreamChannel)
       @channels_lock.synchronize do
-        1_u16.upto(@channel_max) do |i|
-          unless @channels.has_key?(i)
-            @channels[i] = downstream_channel
-            return UpstreamChannel.new(self, i)
-          end
+        # Continue after the last id instead of taking the lowest free one, a late
+        # frame for a channel that was just closed must not reach a new channel
+        @channel_max.times do
+          @last_channel = @last_channel >= @channel_max ? 1_u16 : @last_channel + 1_u16
+          next if @channels.has_key?(@last_channel)
+          @channels[@last_channel] = downstream_channel
+          return UpstreamChannel.new(self, @last_channel)
         end
         raise ChannelMaxReached.new
       end
